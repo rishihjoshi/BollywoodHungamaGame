@@ -596,6 +596,7 @@ button, input { font-family: inherit; -webkit-tap-highlight-color: transparent; 
 }
 .yn-btn.yes.active { background: rgba(39,174,96,0.2); border-color: var(--color-green); color: var(--color-green); }
 .yn-btn.no.active  { background: rgba(192,57,43,0.2); border-color: var(--color-red);   color: var(--color-red); }
+.yn-btn:disabled { opacity: 0.6; cursor: default; }
 
 /* Round result banner */
 .round-result-banner {

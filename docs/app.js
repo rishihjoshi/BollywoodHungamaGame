@@ -14,22 +14,8 @@ const DAKU_CHARS = [
   { name: 'Kaalia',  team: 'DAKU', emoji: '⚔️',  flavour: "Gabbar's loyal foot soldier." },
 ];
 
-const GAON_CHARS = [
-  { name: 'Veeru',          team: 'GAON', emoji: '🤠', flavour: '"Basanti, in kutton ke saamne mat nachna."' },
-  { name: 'Jay',            team: 'GAON', emoji: '🃏', flavour: 'The quiet one. Plays cards with fate.' },
-  { name: 'Thakur',         team: 'GAON', emoji: '👁️', flavour: 'Hands tied. Eyes burning with justice.' },
-  { name: 'Basanti',        team: 'GAON', emoji: '🗣️', flavour: 'Talks faster than her tonga horse.' },
-  { name: 'Radha',          team: 'GAON', emoji: '🕯️', flavour: "Thakur's widowed daughter-in-law. Silent strength." },
-  { name: 'Baldev Singh',   team: 'GAON', emoji: '😟', flavour: "Basanti's worried Mausi-ka-pati." },
-  { name: 'Mausiji',        team: 'GAON', emoji: '🎭', flavour: "Drama queen. Basanti's aunt." },
-  { name: 'Ahmed',          team: 'GAON', emoji: '📜', flavour: 'The village elder who knows everything.' },
-  { name: 'Soorma Bhopali', team: 'GAON', emoji: '🥸', flavour: 'All talk, no action. Still fun at parties.' },
-  { name: 'Ramlal',         team: 'GAON', emoji: '🏡', flavour: "Thakur's loyal house help." },
-  { name: 'Imaam Saheb',    team: 'GAON', emoji: '🕌', flavour: "Ahmed's father. Wise village counsel." },
-  { name: 'Hariram Naai',   team: 'GAON', emoji: '✂️', flavour: 'The village barber. Hears all gossip.' },
-  { name: 'Jailor',         team: 'GAON', emoji: '🔑', flavour: 'Reformed. On the side of good now.' },
-  { name: 'Gaonwale',       team: 'GAON', emoji: '👨‍🌾', flavour: 'Generic villager. Unknown but present.' },
-];
+// Gaon players get no individual character — one Sholay-style card for all.
+const GAON_CARD = { name: 'Arre O Gaonwalo!', team: 'GAON', emoji: '🔔', flavour: 'Suno suno! Yeh raha secret word — Gabbar ko pata nahi chalna chahiye.' };
 
 const CATEGORY_LABELS = {
   film_title:    'Film Title',
@@ -52,7 +38,7 @@ const STORAGE_SCORES= 'bh-scores-v2';
 // version.json ("version") and the CACHE_NAME suffix in sw.js. It's compared
 // against the freshly-fetched version.json to detect that an installed PWA is
 // running an older build than what's deployed on GitHub Pages.
-const APP_VERSION   = '9';
+const APP_VERSION   = '10';
 
 // ============================================================
 // 3. STATE
@@ -69,6 +55,7 @@ const DEFAULT_STATE = {
   wordRevealIndex:    0,  // 0..players.length-1
   roundResult:        {}, // {Gabbar:null|true|false, Sambha:null|true|false, Kaalia:null|true|false}
   roundsThisSession:  0,
+  roundScored:        false, // guards finalizeRound against re-scoring
 };
 
 let STATE = { ...DEFAULT_STATE };
@@ -214,22 +201,11 @@ function assignRoles(playerNames) {
 
   // Assign Daku characters to first dakuCount shuffled players
   const dakuSlots = DAKU_CHARS.slice(0, dakuCount);
-  // Shuffle Gaon pool and take what we need
-  const gaonPool  = fisherYates([...GAON_CHARS]);
-
-  let gaonIdx = 0;
   return shuffledPlayers.map((name, i) => {
     if (i < dakuCount) {
       return { name, role: 'daku', char: dakuSlots[i] };
-    } else {
-      // If we run out of unique GAON chars, suffix Gaonwale
-      let char = gaonPool[gaonIdx];
-      if (!char) {
-        char = { ...GAON_CHARS[GAON_CHARS.length - 1], name: `Gaonwale ${gaonIdx - GAON_CHARS.length + 2}` };
-      }
-      gaonIdx++;
-      return { name, role: 'gaon', char };
     }
+    return { name, role: 'gaon', char: GAON_CARD };
   });
 }
 
@@ -467,6 +443,7 @@ function renderEndScreen() {
     `;
     catchList.appendChild(row);
   });
+  if (STATE.roundScored) catchList.querySelectorAll('.yn-btn').forEach(b => { b.disabled = true; });
 
   // Wire YES/NO buttons
   catchList.addEventListener('click', e => {
@@ -494,6 +471,9 @@ function renderEndScreen() {
 }
 
 function finalizeRound() {
+  if (STATE.roundScored) return;
+  STATE.roundScored = true;
+  document.querySelectorAll('#catch-record-list .yn-btn').forEach(b => { b.disabled = true; });
   const allCaught = Object.values(STATE.roundResult).every(v => v === true);
   const gaonWins  = allCaught;
 
@@ -642,7 +622,7 @@ function launchConfetti() {
 // 18. GAME FLOW
 // ============================================================
 
-function startGame() {
+async function startGame() {
   // Collect and validate player names
   const inputs  = document.querySelectorAll('#player-list input');
   const names   = Array.from(inputs).map(el => el.value.trim()).filter(n => n);
@@ -660,6 +640,11 @@ function startGame() {
     return;
   }
 
+  if (!WORDS.length) await loadWords(); // retry: first load may have failed offline
+  if (!WORDS.length) {
+    errEl.textContent = 'Could not load the word list. Check your connection and try again.';
+    return;
+  }
   errEl.textContent = '';
 
   // Assign roles
@@ -670,6 +655,7 @@ function startGame() {
   STATE.roleRevealIndex = 0;
   STATE.wordRevealIndex = 0;
   STATE.roundResult     = {};
+  STATE.roundScored     = false;
   saveState();
 
   // Start hot-seat role reveals
@@ -686,6 +672,7 @@ function playAgain() {
   STATE.roleRevealIndex = 0;
   STATE.wordRevealIndex = 0;
   STATE.roundResult     = {};
+  STATE.roundScored     = false;
   saveState();
 
   renderRoleRevealForPlayer(0);

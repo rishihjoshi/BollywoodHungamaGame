@@ -1,6 +1,6 @@
 // Bump CACHE_NAME on every release so clients pick up fresh assets.
 // Keep the trailing version in sync with APP_VERSION (app.js) and version.json.
-const CACHE_NAME = 'bollywood-hungama-v9';
+const CACHE_NAME = 'bollywood-hungama-v10';
 
 const STATIC_ASSETS = [
   './',
